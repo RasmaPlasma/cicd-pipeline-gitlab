@@ -11,8 +11,6 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:-spring}
       - APP_ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - APP_ADMIN_PASSWORD=${ADMIN_PASSWORD:-adminpassword}
-    secrets:
-      - db_password
     depends_on:
       - rm-db
     networks:
