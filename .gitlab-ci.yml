@@ -73,6 +73,15 @@ plan:
     reports:
       dotenv: infrastructure/vm_ip.env
 
+# Import existing resource before applying changes
+import-resource:
+  stage: validate
+  needs: [plan]
+  script:
+    - cd infrastructure/opentofu
+    - gitlab-tofu import azurerm_resource_group.main /subscriptions/${ARM_SUBSCRIPTION_ID}/resourceGroups/infra3-project-rg
+  when: manual
+
 # Deploy to Azure VM with Ansible
 deploy:
   stage: deploy
