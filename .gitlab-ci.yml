@@ -43,6 +43,8 @@ package:
   services:
     - docker:20.10-dind
   variables:
+    # Enable BuildKit for better build caching
+    DOCKER_BUILDKIT: "1"
     # Docker TLS settings for secure communication
     DOCKER_TLS_CERTDIR: "/certs"
     DOCKER_HOST: "tcp://docker:2376"
@@ -56,20 +58,31 @@ package:
     # Log in to GitLab container registry
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
     
-    # Try to pull the latest image for caching
-    - docker pull $REGISTRY_URL/$PROJECT_PATH/backend:latest || echo "No cache image found"
+    # Pull both the final image and build-stage cache
+    - docker pull $REGISTRY_URL/$PROJECT_PATH/backend:latest || echo "No final cache image found"
+    - docker pull $REGISTRY_URL/$PROJECT_PATH/backend:build-cache || echo "No build cache image found"
   script:
-    # Build with Docker using cache
+    # 1. Build and cache the build stage only
     - >
       docker build 
+      --target build
+      --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:build-cache
+      --tag $REGISTRY_URL/$PROJECT_PATH/backend:build-cache
+      --file Dockerfile .
+      
+    # 2. Build the final image using both caches
+    - >
+      docker build 
+      --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:build-cache
       --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:latest
       --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
       --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest
       --file Dockerfile .
     
-    # Push both tags
+    # 3. Push all tags - both final images and build cache
     - docker push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
     - docker push $REGISTRY_URL/$PROJECT_PATH/backend:latest
+    - docker push $REGISTRY_URL/$PROJECT_PATH/backend:build-cache
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"
       when: always

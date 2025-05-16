@@ -39,13 +39,18 @@ services:
     container_name: rm-traefik
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - target: 80
+        published: 80
+        protocol: tcp
+        mode: host
+      - target: 443
+        published: 443
+        protocol: tcp
+        mode: host
     volumes:
+      - /etc/localtime:/etc/localtime:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./infrastructure/docker/traefik/config/traefik.yml:/etc/traefik/traefik.yml
-      - ./infrastructure/docker/traefik/config/dynamic_conf.yml:/etc/traefik/dynamic_conf.yml
-      - rm-certificates:/letsencrypt
+      - ./letsencrypt:/letsencrypt
     environment:
       - DUCKDNS_TOKEN=${DUCKDNS_TOKEN}
       - DOMAIN_NAME=${DOMAIN_NAME}
@@ -65,7 +70,6 @@ services:
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entryPoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:443
-      - --entrypoints.websecure.asDefault=true
       - --providers.docker.endpoint=unix:///var/run/docker.sock
       - --providers.docker.exposedByDefault=false
       - --certificatesresolvers.duckdns.acme.email=mail@email.com
