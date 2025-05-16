@@ -1,6 +1,12 @@
 stages:
+  - validate
   - package
   - deploy
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
 include:
   - component: $CI_SERVER_FQDN/components/opentofu/full-pipeline@2.2.0
@@ -34,7 +40,6 @@ package:
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
   script:
-    # Verify the correct Dockerfile path
     - buildah build --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest --file Dockerfile .
     - buildah push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
     - buildah push $REGISTRY_URL/$PROJECT_PATH/backend:latest
@@ -43,6 +48,7 @@ package:
 
 # Override the default plan job to capture output
 plan:
+  stage: validate
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
   after_script:
@@ -60,14 +66,11 @@ deploy:
   needs:
     - apply
   before_script:
-    # Set up SSH keys
     - mkdir -p ~/.ssh
     - echo "$SSH_PRIVATE_KEY" > /tmp/rm-infra3-ssh-key
     - chmod 600 /tmp/rm-infra3-ssh-key
     - eval $(ssh-agent -s)
     - ssh-add /tmp/rm-infra3-ssh-key
-    
-    # Install dependencies
     - apk add --no-cache openssh-client ansible
     - pip install docker-compose
   script:
@@ -75,8 +78,8 @@ deploy:
     - echo "[azure_vms]" > inventory.ini
     - echo "rm-vm ansible_host=$VM_IP_ADDRESS ansible_user=azureuser ansible_ssh_private_key_file=/tmp/rm-infra3-ssh-key" >> inventory.ini
     - ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DUCKDNS_DOMAIN duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH" || exit 1
-    - sleep 30  # Give services time to start up
-    - curl -k https://$DUCKDNS_DOMAIN || true  # Just to check if the site is responding
+    - sleep 30
+    - curl -k https://$DUCKDNS_DOMAIN || true
   environment:
     name: production
     url: https://$DUCKDNS_DOMAIN
