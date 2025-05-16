@@ -77,6 +77,9 @@ plan:
 import-resource:
   stage: validate
   needs: [plan]
+  image: registry.gitlab.com/components/opentofu/gitlab-opentofu:2.2.0-opentofu1.9.1-alpine
+  before_script:
+    - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
   script:
     - cd infrastructure/opentofu
     - gitlab-tofu import azurerm_resource_group.main /subscriptions/${ARM_SUBSCRIPTION_ID}/resourceGroups/infra3-project-rg
