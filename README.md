@@ -13,6 +13,7 @@ The Infra3 Project is a Spring Boot application that demonstrates the use of Spr
   - [OpenTofu Infrastructure](#opentofu-infrastructure)
   - [Docker Containerization](#docker-containerization)
   - [Ansible Deployment](#ansible-deployment)
+  - [Azure OIDC Authentication](#azure-oidc-authentication)
 - [Infrastructure Components](#infrastructure-components)
 - [Deployment Workflow](#deployment-workflow)
 - [Troubleshooting](#troubleshooting)
@@ -160,6 +161,10 @@ After infrastructure provisioning, Ansible:
 2. Sets up DuckDNS for domain management
 3. Configures Traefik as a reverse proxy with automatic TLS
 4. Deploys the application stack using Docker Compose
+
+### Azure OIDC Authentication
+The pipeline uses OpenID Connect (OIDC) federation for secure, passwordless authentication to Azure.
+The setup uses GitLab's ID tokens feature via the OpenTofu CI/CD component, with Azure OIDC configuration in setup-id-tokens.sh.
 
 ## Infrastructure Components
 
