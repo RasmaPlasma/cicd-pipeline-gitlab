@@ -102,13 +102,13 @@ deploy:
 apply:
   before_script:
     - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
-  script:
-    - gitlab-tofu apply -auto-approve
-    # Move output extraction to the end of the script section
-    - cd ${GITLAB_TOFU_ROOT_DIR}
-    - export VM_IP_ADDRESS=$(gitlab-tofu output -json | jq -r '.public_ip_address.value')
-    - echo "Extracted IP: $VM_IP_ADDRESS"
-    - echo "VM_IP_ADDRESS=${VM_IP_ADDRESS}" > ../vm_ip.env
+    - apk add --no-cache jq
+  script: |
+    gitlab-tofu apply -auto-approve
+    cd ${GITLAB_TOFU_ROOT_DIR}
+    export VM_IP_ADDRESS=$(gitlab-tofu output -json | jq -r '.public_ip_address.value')
+    echo "Extracted IP: $VM_IP_ADDRESS"
+    echo "VM_IP_ADDRESS=${VM_IP_ADDRESS}" > ../vm_ip.env
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
     # TF_VAR variables for OpenTofu variables 
