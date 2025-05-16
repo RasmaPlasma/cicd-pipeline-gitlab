@@ -1,5 +1,5 @@
 # Build stage
-FROM gradle:7.6-jdk17 AS build
+FROM docker.io/library/gradle:7.6-jdk17 AS build
 WORKDIR /app
 COPY build.gradle settings.gradle ./
 COPY src ./src
