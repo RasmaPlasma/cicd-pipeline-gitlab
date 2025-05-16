@@ -109,18 +109,27 @@ deploy:
   image: python:3.9-alpine
   needs:
     - apply
+  variables:
+    ANSIBLE_HOST_KEY_CHECKING: "False"  # Disable Ansible host key checking
   before_script: |
     # Load VM IP directly from text file
     export VM_IP_ADDRESS=$(cat infrastructure/vm_ip.txt)
     echo "Loaded VM IP: $VM_IP_ADDRESS"
     
     # Install packages
-    apk add --no-cache openssh-client ansible
+    apk add --no-cache openssh-client ansible curl
     
-    # Setup SSH
+    # Setup SSH with host key checking disabled
     mkdir -p ~/.ssh
     echo "$SSH_PRIVATE_KEY" > /tmp/rm-infra3-ssh-key
     chmod 600 /tmp/rm-infra3-ssh-key
+    
+    # Create SSH config to disable strict host checking
+    echo "Host *
+      StrictHostKeyChecking no
+      UserKnownHostsFile=/dev/null" > ~/.ssh/config
+    chmod 600 ~/.ssh/config
+    
     eval $(ssh-agent -s)
     ssh-add /tmp/rm-infra3-ssh-key
   script: |
