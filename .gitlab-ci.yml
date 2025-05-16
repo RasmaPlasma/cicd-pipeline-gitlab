@@ -39,43 +39,37 @@ variables:
 # Build and push Docker image with Buildah
 package:
   stage: package
-  image: quay.io/buildah/stable
+  image: docker:20.10
+  services:
+    - docker:20.10-dind
   variables:
-    STORAGE_DRIVER: vfs
-    BUILDAH_FORMAT: docker
-    BUILDAH_LAYERS: "true"
-    BUILDAH_CACHE: "true"
+    # Docker TLS settings for secure communication
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_HOST: "tcp://docker:2376"
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "/certs/client"
   cache:
     key: ${CI_COMMIT_REF_SLUG}-docker-cache
     paths:
-      - .cache/buildah
       - .gradle/
-  before_script: |
-    mkdir -p .cache/buildah
-    mkdir -p .gradle && chmod -R 777 .gradle
-    echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
-    # Check if the image exists
-    if buildah inspect $REGISTRY_URL/$PROJECT_PATH/backend:latest >/dev/null 2>&1; then
-      echo "Using cache from existing image"
-      export USE_CACHE="--cache-from=$REGISTRY_URL/$PROJECT_PATH/backend:latest"
-    else
-      echo "No existing image found, building without cache"
-      export USE_CACHE=""
-    fi
-  script: |
-    # Build with a local name first
-    buildah build --layers --storage-driver=overlay $USE_CACHE \
-      --tag localhost/backend:local \
+  before_script:
+    # Log in to GitLab container registry
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
+    
+    # Try to pull the latest image for caching
+    - docker pull $REGISTRY_URL/$PROJECT_PATH/backend:latest || echo "No cache image found"
+  script:
+    # Build with Docker using cache
+    - >
+      docker build 
+      --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:latest
+      --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
+      --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest
       --file Dockerfile .
     
-    # Push using explicit source -> destination format
-    buildah push --storage-driver=overlay \
-      localhost/backend:local \
-      docker://$REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
-    
-    buildah push --storage-driver=overlay \
-      localhost/backend:local \
-      docker://$REGISTRY_URL/$PROJECT_PATH/backend:latest
+    # Push both tags
+    - docker push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
+    - docker push $REGISTRY_URL/$PROJECT_PATH/backend:latest
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"
       when: always
@@ -136,7 +130,7 @@ deploy:
     cd infrastructure/ansible
     echo "[azure_vms]" > inventory.ini
     echo "rm-vm ansible_host=$VM_IP_ADDRESS ansible_user=azureuser ansible_ssh_private_key_file=/tmp/rm-infra3-ssh-key" >> inventory.ini
-    ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DUCKDNS_DOMAIN duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH" || exit 1
+    ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DUCKDNS_DOMAIN duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH image_tag=$CI_COMMIT_SHORT_SHA db_username=$DB_USERNAME db_password=$DB_PASSWORD admin_username=$ADMIN_USERNAME admin_password=$ADMIN_PASSWORD" || exit 1
     sleep 30
     curl -k https://$DUCKDNS_DOMAIN || true
   environment:

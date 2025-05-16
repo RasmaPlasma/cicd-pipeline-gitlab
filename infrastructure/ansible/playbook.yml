@@ -50,7 +50,7 @@
       
     - name: Copy docker-compose.yml
       template:
-        src: ../docker-compose.yml
+        src: "{{ playbook_dir }}/../../docker-compose.yml"
         dest: /home/azureuser/infra3-project/docker-compose.yml
         owner: azureuser
         group: azureuser
