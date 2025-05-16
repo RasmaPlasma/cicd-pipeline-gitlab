@@ -97,9 +97,6 @@ deploy:
   environment:
     name: production
     url: https://$DUCKDNS_DOMAIN
-  only:
-    - main
-  when: manual
 
 apply:
   before_script:
