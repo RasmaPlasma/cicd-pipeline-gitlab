@@ -43,7 +43,6 @@ package:
   variables:
     STORAGE_DRIVER: vfs
     BUILDAH_FORMAT: docker
-    # Add caching variables
     BUILDAH_LAYERS: "true"
     BUILDAH_CACHE: "true"
   cache:
@@ -55,8 +54,19 @@ package:
     mkdir -p .cache/buildah
     mkdir -p .gradle && chmod -R 777 .gradle
     echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
+    # Check if the image exists
+    if buildah inspect $REGISTRY_URL/$PROJECT_PATH/backend:latest >/dev/null 2>&1; then
+      echo "Using cache from existing image"
+      export USE_CACHE="--cache-from=$REGISTRY_URL/$PROJECT_PATH/backend:latest"
+    else
+      echo "No existing image found, building without cache"
+      export USE_CACHE=""
+    fi
   script: |
-    buildah build --layers --storage-driver=overlay --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:latest --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest --file Dockerfile .
+    buildah build --layers --storage-driver=overlay $USE_CACHE \
+      --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA \
+      --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest \
+      --file Dockerfile .
     buildah push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
     buildah push $REGISTRY_URL/$PROJECT_PATH/backend:latest
   rules:
