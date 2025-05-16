@@ -9,6 +9,10 @@ packages:
   - yum-utils
   - dnf-plugins-core
   - ansible-core
+  - docker
+  - docker-compose
 
 runcmd:
+  - systemctl enable docker
+  - systemctl start docker
   - echo "Cloud-init complete, Ansible will handle the rest of setup"
