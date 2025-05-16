@@ -87,6 +87,7 @@ deploy:
     - chmod 600 /tmp/rm-infra3-ssh-key
     - eval $(ssh-agent -s)
     - ssh-add /tmp/rm-infra3-ssh-key
+    - echo "Debug: VM_IP_ADDRESS is '$VM_IP_ADDRESS'"
   script:
     - cd infrastructure/ansible
     - echo "[azure_vms]" > inventory.ini
@@ -105,7 +106,8 @@ apply:
     - gitlab-tofu apply -auto-approve
   after_script:
     - cd ${GITLAB_TOFU_ROOT_DIR}
-    - export VM_IP_ADDRESS=$(gitlab-tofu output -json | jq -r '.public_ip_address.value' 2>/dev/null || echo "")
+    - export VM_IP_ADDRESS=$(gitlab-tofu output -json | jq -r '.public_ip_address.value')
+    - echo "Extracted IP: $VM_IP_ADDRESS"  # Debug line
     - echo "VM_IP_ADDRESS=${VM_IP_ADDRESS}" > ../vm_ip.env
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
