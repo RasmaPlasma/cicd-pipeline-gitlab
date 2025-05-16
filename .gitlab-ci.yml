@@ -63,12 +63,19 @@ package:
       export USE_CACHE=""
     fi
   script: |
+    # Build with a local name first
     buildah build --layers --storage-driver=overlay $USE_CACHE \
-      --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA \
-      --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest \
+      --tag localhost/backend:local \
       --file Dockerfile .
-    buildah push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
-    buildah push $REGISTRY_URL/$PROJECT_PATH/backend:latest
+    
+    # Push using explicit source -> destination format
+    buildah push --storage-driver=overlay \
+      localhost/backend:local \
+      docker://$REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
+    
+    buildah push --storage-driver=overlay \
+      localhost/backend:local \
+      docker://$REGISTRY_URL/$PROJECT_PATH/backend:latest
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"
       when: always
