@@ -113,3 +113,21 @@ apply:
     TF_VAR_arm_client_id: $ARM_CLIENT_ID
     TF_VAR_arm_subscription_id: $ARM_SUBSCRIPTION_ID
     TF_VAR_arm_tenant_id: $ARM_TENANT_ID
+
+validate:
+  before_script:
+    - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
+    # Add initialization step
+    - gitlab-tofu init
+  script:
+    - gitlab-tofu validate
+  variables:
+    GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
+    # TF_VAR variables for OpenTofu variables 
+    TF_VAR_domain_name: $DUCKDNS_DOMAIN
+    TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
+    TF_VAR_duckdns_token: $DUCKDNS_TOKEN
+    TF_VAR_ssh_public_key: $SSH_PUBLIC_KEY
+    TF_VAR_arm_client_id: $ARM_CLIENT_ID
+    TF_VAR_arm_subscription_id: $ARM_SUBSCRIPTION_ID
+    TF_VAR_arm_tenant_id: $ARM_TENANT_ID
