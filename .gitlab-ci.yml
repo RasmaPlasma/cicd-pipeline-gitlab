@@ -3,7 +3,7 @@ stages:
   - deploy
 
 include:
-  - component: $CI_SERVER_FQDN/components/opentofu/full-pipeline@2.20.0
+  - component: $CI_SERVER_FQDN/components/opentofu/full-pipeline@2.2.0
     inputs:
       opentofu_version: 1.9.1
       root_dir: infrastructure/opentofu
