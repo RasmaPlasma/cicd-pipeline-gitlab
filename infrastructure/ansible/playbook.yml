@@ -66,16 +66,36 @@
 
     - name: Login to GitLab container registry
       become_user: azureuser
-      command: docker login -u {{ registry_username }} -p {{ registry_password }} {{ registry_url }}
-      args:
-        creates: /home/azureuser/.docker/config.json
+      shell: |
+        # Force removal of any existing credentials
+        rm -f /home/azureuser/.docker/config.json
+        # Create fresh login
+        docker login -u {{ registry_username }} -p {{ registry_password }} {{ registry_url }}
       no_log: true
+      
+    - name: Pull backend image explicitly
+      become_user: azureuser
+      command: docker pull {{ registry_url }}/{{ project_path }}/backend:{{ image_tag }}
+      register: pull_result
+      ignore_errors: true
       
     - name: Deploy application using docker-compose
       become_user: azureuser
-      command: docker-compose -f /home/azureuser/infra3-project/docker-compose.yml up -d
-      args:
-        chdir: /home/azureuser/infra3-project
+      shell: |
+        cd /home/azureuser/infra3-project
+        # Force env vars to be available
+        export REGISTRY_URL="{{ registry_url }}"
+        export PROJECT_PATH="{{ project_path }}"
+        export CI_COMMIT_SHORT_SHA="{{ image_tag }}"
+        export DOMAIN_NAME="{{ domain_name }}"
+        export DUCKDNS_TOKEN="{{ duckdns_token }}"
+        export DB_USERNAME="{{ db_username }}"
+        export DB_PASSWORD="{{ db_password }}"
+        export ADMIN_USERNAME="{{ admin_username }}"
+        export ADMIN_PASSWORD="{{ admin_password }}"
+        
+        # Run with explicit environment
+        docker-compose --env-file /home/azureuser/infra3-project/.env -f /home/azureuser/infra3-project/docker-compose.yml up -d
 
     - name: Check if application is running
       uri:
