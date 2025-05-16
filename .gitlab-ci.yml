@@ -2,6 +2,7 @@ stages:
   - validate
   - package
   - deploy
+  - cleanup   # Added stage for destroy job
 
 workflow:
   rules:
