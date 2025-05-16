@@ -78,23 +78,23 @@ deploy:
   image: python:3.9-alpine
   needs:
     - apply
-  before_script:
+  before_script: |
     # Install packages first
-    - apk add --no-cache openssh-client ansible
+    apk add --no-cache openssh-client ansible
     # Then set up SSH
-    - mkdir -p ~/.ssh
-    - echo "$SSH_PRIVATE_KEY" > /tmp/rm-infra3-ssh-key
-    - chmod 600 /tmp/rm-infra3-ssh-key
-    - eval $(ssh-agent -s)
-    - ssh-add /tmp/rm-infra3-ssh-key
-    - echo "Debug: VM_IP_ADDRESS is '$VM_IP_ADDRESS'"
-  script:
-    - cd infrastructure/ansible
-    - echo "[azure_vms]" > inventory.ini
-    - echo "rm-vm ansible_host=$VM_IP_ADDRESS ansible_user=azureuser ansible_ssh_private_key_file=/tmp/rm-infra3-ssh-key" >> inventory.ini
-    - ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DUCKDNS_DOMAIN duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH" || exit 1
-    - sleep 30
-    - curl -k https://$DUCKDNS_DOMAIN || true
+    mkdir -p ~/.ssh
+    echo "$SSH_PRIVATE_KEY" > /tmp/rm-infra3-ssh-key
+    chmod 600 /tmp/rm-infra3-ssh-key
+    eval $(ssh-agent -s)
+    ssh-add /tmp/rm-infra3-ssh-key
+    echo "Debug: VM_IP_ADDRESS is '$VM_IP_ADDRESS'"
+  script: |
+    cd infrastructure/ansible
+    echo "[azure_vms]" > inventory.ini
+    echo "rm-vm ansible_host=$VM_IP_ADDRESS ansible_user=azureuser ansible_ssh_private_key_file=/tmp/rm-infra3-ssh-key" >> inventory.ini
+    ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DUCKDNS_DOMAIN duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH" || exit 1
+    sleep 30
+    curl -k https://$DUCKDNS_DOMAIN || true
   environment:
     name: production
     url: https://$DUCKDNS_DOMAIN
