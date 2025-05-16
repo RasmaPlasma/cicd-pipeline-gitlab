@@ -43,12 +43,26 @@ package:
   variables:
     STORAGE_DRIVER: vfs
     BUILDAH_FORMAT: docker
-  before_script:
-    - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
-  script:
-    - buildah build --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest --file Dockerfile .
-    - buildah push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
-    - buildah push $REGISTRY_URL/$PROJECT_PATH/backend:latest
+    # Add caching variables
+    BUILDAH_LAYERS: "true"
+    BUILDAH_CACHE: "true"
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}-docker-cache
+    paths:
+      - .cache/buildah
+      - .gradle/
+  before_script: |
+    mkdir -p .cache/buildah
+    mkdir -p .gradle && chmod -R 777 .gradle
+    echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
+  script: |
+    buildah build --layers --storage-driver=overlay --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:latest --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest --file Dockerfile .
+    buildah push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
+    buildah push $REGISTRY_URL/$PROJECT_PATH/backend:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"
+      when: always
+    - when: manual  # Allow manual runs on other branches
 
 
 # Override the default plan job to capture output
@@ -79,15 +93,24 @@ deploy:
   needs:
     - apply
   before_script: |
-    # Install packages first
+    # Export VM IP from the artifacts first
+    if [ -f "infrastructure/vm_ip.env" ]; then
+      echo "Loading VM IP from file..."
+      source infrastructure/vm_ip.env
+      echo "Loaded VM_IP_ADDRESS: $VM_IP_ADDRESS"
+    else
+      echo "Warning: VM IP file not found!"
+    fi
+    
+    # Install packages
     apk add --no-cache openssh-client ansible
-    # Then set up SSH
+    
+    # Setup SSH
     mkdir -p ~/.ssh
     echo "$SSH_PRIVATE_KEY" > /tmp/rm-infra3-ssh-key
     chmod 600 /tmp/rm-infra3-ssh-key
     eval $(ssh-agent -s)
     ssh-add /tmp/rm-infra3-ssh-key
-    echo "Debug: VM_IP_ADDRESS is '$VM_IP_ADDRESS'"
   script: |
     cd infrastructure/ansible
     echo "[azure_vms]" > inventory.ini
