@@ -80,13 +80,14 @@ deploy:
   needs:
     - apply
   before_script:
+    # Install packages first
+    - apk add --no-cache openssh-client ansible
+    # Then set up SSH
     - mkdir -p ~/.ssh
     - echo "$SSH_PRIVATE_KEY" > /tmp/rm-infra3-ssh-key
     - chmod 600 /tmp/rm-infra3-ssh-key
     - eval $(ssh-agent -s)
     - ssh-add /tmp/rm-infra3-ssh-key
-    - apk add --no-cache openssh-client ansible
-    - pip install docker-compose
   script:
     - cd infrastructure/ansible
     - echo "[azure_vms]" > inventory.ini
