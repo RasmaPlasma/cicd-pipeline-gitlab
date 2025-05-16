@@ -82,7 +82,7 @@ plan:
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
     # TF_VAR variables for OpenTofu variables
-    TF_VAR_domain_name: $DUCKDNS_DOMAIN
+    TF_VAR_domain_name: $DOMAIN_NAME
     TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
     TF_VAR_duckdns_token: $DUCKDNS_TOKEN
     TF_VAR_ssh_public_key: $SSH_PUBLIC_KEY
@@ -130,12 +130,12 @@ deploy:
     cd infrastructure/ansible
     echo "[azure_vms]" > inventory.ini
     echo "rm-vm ansible_host=$VM_IP_ADDRESS ansible_user=azureuser ansible_ssh_private_key_file=/tmp/rm-infra3-ssh-key" >> inventory.ini
-    ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DUCKDNS_DOMAIN duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH image_tag=$CI_COMMIT_SHORT_SHA db_username=$DB_USERNAME db_password=$DB_PASSWORD admin_username=$ADMIN_USERNAME admin_password=$ADMIN_PASSWORD" || exit 1
+    ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DOMAIN_NAME duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH image_tag=$CI_COMMIT_SHORT_SHA db_username=$DB_USERNAME db_password=$DB_PASSWORD admin_username=$ADMIN_USERNAME admin_password=$ADMIN_PASSWORD" || exit 1
     sleep 30
-    curl -k https://$DUCKDNS_DOMAIN || true
+    curl -k https://$DOMAIN_NAME || true
   environment:
     name: production
-    url: https://$DUCKDNS_DOMAIN
+    url: https://$DOMAIN_NAME
 
 apply:
   before_script:
@@ -153,7 +153,7 @@ apply:
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
     # TF_VAR variables for OpenTofu variables 
-    TF_VAR_domain_name: $DUCKDNS_DOMAIN
+    TF_VAR_domain_name: $DOMAIN_NAME
     TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
     TF_VAR_duckdns_token: $DUCKDNS_TOKEN
     TF_VAR_ssh_public_key: $SSH_PUBLIC_KEY
@@ -174,7 +174,7 @@ validate:
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
     # TF_VAR variables for OpenTofu variables 
-    TF_VAR_domain_name: $DUCKDNS_DOMAIN
+    TF_VAR_domain_name: $DOMAIN_NAME
     TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
     TF_VAR_duckdns_token: $DUCKDNS_TOKEN
     TF_VAR_ssh_public_key: $SSH_PUBLIC_KEY

@@ -79,6 +79,32 @@
       register: pull_result
       ignore_errors: true
       
+    - name: Create Traefik config directories
+      file:
+        path: "/home/azureuser/infra3-project/infrastructure/docker/traefik/config"
+        state: directory
+        owner: azureuser
+        group: azureuser
+        mode: '0755'
+
+    - name: Create empty Traefik main config file
+      copy:
+        dest: "/home/azureuser/infra3-project/infrastructure/docker/traefik/config/traefik.yml"
+        content: ""
+        owner: azureuser
+        group: azureuser
+        mode: '0644'
+        force: no  # Won't overwrite if file exists
+
+    - name: Create empty Traefik dynamic config file
+      copy:
+        dest: "/home/azureuser/infra3-project/infrastructure/docker/traefik/config/dynamic_conf.yml"
+        content: ""
+        owner: azureuser
+        group: azureuser
+        mode: '0644'
+        force: no  # Won't overwrite if file exists
+
     - name: Deploy application using docker-compose
       become_user: azureuser
       shell: |
