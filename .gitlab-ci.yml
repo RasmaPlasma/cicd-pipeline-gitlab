@@ -110,14 +110,9 @@ deploy:
   needs:
     - apply
   before_script: |
-    # Export VM IP from the artifacts first
-    if [ -f "infrastructure/vm_ip.env" ]; then
-      echo "Loading VM IP from file..."
-      source infrastructure/vm_ip.env
-      echo "Loaded VM_IP_ADDRESS: $VM_IP_ADDRESS"
-    else
-      echo "Warning: VM IP file not found!"
-    fi
+    # Load VM IP directly from text file
+    export VM_IP_ADDRESS=$(cat infrastructure/vm_ip.txt)
+    echo "Loaded VM IP: $VM_IP_ADDRESS"
     
     # Install packages
     apk add --no-cache openssh-client ansible
@@ -151,7 +146,7 @@ apply:
     export VM_IP_ADDRESS=$(gitlab-tofu output public_ip_address | tr -d '"')
     
     echo "Extracted IP: $VM_IP_ADDRESS"
-    echo "VM_IP_ADDRESS=${VM_IP_ADDRESS}" > ../vm_ip.env
+    echo "$VM_IP_ADDRESS" > ../vm_ip.txt
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
     # TF_VAR variables for OpenTofu variables 
@@ -163,8 +158,8 @@ apply:
     TF_VAR_arm_subscription_id: $ARM_SUBSCRIPTION_ID
     TF_VAR_arm_tenant_id: $ARM_TENANT_ID
   artifacts:
-    reports:
-      dotenv: infrastructure/vm_ip.env
+    paths:
+      - infrastructure/vm_ip.txt
 
 validate:
   before_script:
