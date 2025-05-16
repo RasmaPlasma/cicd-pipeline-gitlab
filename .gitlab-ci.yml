@@ -104,10 +104,10 @@ deploy:
 apply:
   before_script:
     - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
-    # Import resource group if it exists
+    # More robust import approach
     - cd ${GITLAB_TOFU_ROOT_DIR}
-    - gitlab-tofu import azurerm_resource_group.main /subscriptions/${ARM_SUBSCRIPTION_ID}/resourceGroups/infra3-project-rg || echo "Import failed, will try to create resource group"
-    - cd -
+    - gitlab-tofu init  # Initialize first
+    - gitlab-tofu import azurerm_resource_group.main "/subscriptions/${ARM_SUBSCRIPTION_ID}/resourceGroups/infra3-project-rg" || echo "Import failed, continuing with apply"
   script:
     - gitlab-tofu apply -auto-approve
   variables:
