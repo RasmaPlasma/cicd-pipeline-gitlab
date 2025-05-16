@@ -142,10 +142,10 @@ apply:
     gitlab-tofu apply -auto-approve
     cd ${GITLAB_TOFU_ROOT_DIR}
     
-    # Extract IP directly without JSON parsing
-    export VM_IP_ADDRESS=$(gitlab-tofu output public_ip_address | tr -d '"')
+    # Extract IP address only (using grep to filter just the IP)
+    export VM_IP_ADDRESS=$(gitlab-tofu output public_ip_address 2>/dev/null | grep -oE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' | tr -d '"')
     
-    echo "Extracted IP: $VM_IP_ADDRESS"
+    echo "Extracted clean IP: $VM_IP_ADDRESS"
     echo "$VM_IP_ADDRESS" > ../vm_ip.txt
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
