@@ -103,6 +103,10 @@ apply:
     - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
   script:
     - gitlab-tofu apply -auto-approve
+  after_script:
+    - cd ${GITLAB_TOFU_ROOT_DIR}
+    - export VM_IP_ADDRESS=$(gitlab-tofu output -json | jq -r '.public_ip_address.value' 2>/dev/null || echo "")
+    - echo "VM_IP_ADDRESS=${VM_IP_ADDRESS}" > ../vm_ip.env
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
     # TF_VAR variables for OpenTofu variables 
@@ -113,6 +117,9 @@ apply:
     TF_VAR_arm_client_id: $ARM_CLIENT_ID
     TF_VAR_arm_subscription_id: $ARM_SUBSCRIPTION_ID
     TF_VAR_arm_tenant_id: $ARM_TENANT_ID
+  artifacts:
+    reports:
+      dotenv: infrastructure/vm_ip.env
 
 validate:
   before_script:
