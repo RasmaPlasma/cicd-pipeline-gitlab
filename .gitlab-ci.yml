@@ -1,49 +1,83 @@
-# This file is a template, and might need editing before it works on your project.
-# To contribute improvements to CI/CD templates, please follow the Development guide at:
-# https://docs.gitlab.com/ee/development/cicd/templates.html
-# This specific template is located at:
-# https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Getting-Started.gitlab-ci.yml
-
-# This is a sample GitLab CI/CD configuration file that should run without any modifications.
-# It demonstrates a basic 3 stage CI/CD pipeline. Instead of real tests or scripts,
-# it uses echo commands to simulate the pipeline execution.
-#
-# A pipeline is composed of independent jobs that run scripts, grouped into stages.
-# Stages run in sequential order, but jobs within stages run in parallel.
-#
-# For more information, see: https://docs.gitlab.com/ee/ci/yaml/index.html#stages
-
-stages:          # List of stages for jobs, and their order of execution
-  - build
-  - test
+stages:
+  - package
   - deploy
 
 include:
-  - template: Security/Dependency-Scanning.gitlab-ci.yml
+  - component: $CI_SERVER_FQDN/components/opentofu/full-pipeline@2.20.0
+    inputs:
+      opentofu_version: 1.9.1
+      root_dir: infrastructure/opentofu
+      state_name: infra3-production
+      auto_define_backend: true
+      auto_encryption: true
+      auto_encryption_passphrase: $TOFU_PASSPHRASE
+      fmt_allow_failure: true
+      warning_on_non_empty_plan: true
+      enable_id_tokens: true
 
-build-job:       # This job runs in the build stage, which runs first.
-  stage: build
-  script:
-    - echo "Compiling the code..."
-    - echo "Compile complete."
+variables:
+  REGISTRY_URL: registry.gitlab.com
+  PROJECT_PATH: $CI_PROJECT_PATH
 
-unit-test-job:   # This job runs in the test stage.
-  stage: test    # It only starts when the job in the build stage completes successfully.
+# Build and push Docker image with Buildah
+package:
+  stage: package
+  image: quay.io/buildah/stable
+  variables:
+    STORAGE_DRIVER: vfs
+    BUILDAH_FORMAT: docker
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
   script:
-    - echo "Running unit tests... This will take about 60 seconds."
-    - sleep 60
-    - echo "Code coverage is 90%"
+    # Verify the correct Dockerfile path
+    - buildah build --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest --file Dockerfile .
+    - buildah push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
+    - buildah push $REGISTRY_URL/$PROJECT_PATH/backend:latest
+  only:
+    - main
 
-lint-test-job:   # This job also runs in the test stage.
-  stage: test    # It can run at the same time as unit-test-job (in parallel).
-  script:
-    - echo "Linting code... This will take about 10 seconds."
-    - sleep 10
-    - echo "No lint issues found."
+# Override the default plan job to capture output
+plan:
+  variables:
+    GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
+  after_script:
+    - cd ${GITLAB_TOFU_ROOT_DIR}
+    - export VM_IP_ADDRESS=$(gitlab-tofu output -json | jq -r '.public_ip_address.value')
+    - echo "VM_IP_ADDRESS=${VM_IP_ADDRESS}" > ../vm_ip.env
+  artifacts:
+    reports:
+      dotenv: infrastructure/vm_ip.env
 
-deploy-job:      # This job runs in the deploy stage.
-  environment: production 
-  stage: deploy  # It only runs when *both* jobs in the test stage complete successfully.
+# Deploy to Azure VM with Ansible
+deploy:
+  stage: deploy
+  image: python:3.9-alpine
+  needs:
+    - apply
+  id_tokens:
+    AZURE_OIDC_TOKEN:
+      aud: https://management.azure.com/
+  before_script:
+    # Set up SSH keys
+    - mkdir -p ~/.ssh
+    - echo "$SSH_PRIVATE_KEY" > /tmp/rm-infra3-ssh-key
+    - chmod 600 /tmp/rm-infra3-ssh-key
+    - eval $(ssh-agent -s)
+    - ssh-add /tmp/rm-infra3-ssh-key
+    
+    # Install dependencies
+    - apk add --no-cache openssh-client ansible
+    - pip install docker-compose
   script:
-    - echo "Deploying application..."
-    - echo "Application successfully deployed."
+    - cd infrastructure/ansible
+    - echo "[azure_vms]" > inventory.ini
+    - echo "rm-vm ansible_host=$VM_IP_ADDRESS ansible_user=azureuser ansible_ssh_private_key_file=/tmp/rm-infra3-ssh-key" >> inventory.ini
+    - ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DUCKDNS_DOMAIN duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH" || exit 1
+    - sleep 30  # Give services time to start up
+    - curl -k https://$DUCKDNS_DOMAIN || true  # Just to check if the site is responding
+  environment:
+    name: production
+    url: https://$DUCKDNS_DOMAIN
+  only:
+    - main
+  when: manual

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Home Page</title>
+    <link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Welcome to Spring MVC Demo</h1>
+        <p>Hello, <span th:text="${username}">User</span>!</p>
+        
+        <h2>Available Actions</h2>
+        <ul>
+            <li><a href="/products">View Products</a></li>
+            <li><a href="/users">View Users</a></li>
+        </ul>
+        
+        <div class="logout-section">
+            <form th:action="@{/logout}" method="post">
+                <button type="submit">Logout</button>
+            </form>
+        </div>
+    </div>
+</body>
+</html>

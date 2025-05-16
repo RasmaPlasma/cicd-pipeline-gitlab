@@ -1,0 +1,91 @@
+version: '3.8'
+
+services:
+  rm-backend:
+    image: ${REGISTRY_URL}/${PROJECT_PATH}/backend:${CI_COMMIT_SHORT_SHA:-latest}
+    container_name: rm-backend
+    restart: unless-stopped
+    environment:
+      - SPRING_DATASOURCE_URL=${DB_URL:-jdbc:postgresql://rm-db:5435/appdb}
+      - SPRING_DATASOURCE_USERNAME=${DB_USERNAME:-spring}
+      - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:-spring}
+      - APP_ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - APP_ADMIN_PASSWORD=${ADMIN_PASSWORD:-adminpassword}
+    secrets:
+      - db_password
+    depends_on:
+      - rm-db
+    networks:
+      - rm-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.backend.rule=Host(`${DOMAIN_NAME}`)"
+      - "traefik.http.routers.backend.entrypoints=websecure"
+      - "traefik.http.routers.backend.tls.certresolver=myresolver"
+      - "traefik.http.services.backend.loadbalancer.server.port=8080"
+
+  rm-db:
+    image: postgres:17.2-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: ${DB_USERNAME:-spring}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-spring}
+    ports:
+      - '5435:5432'
+    volumes:
+      - rm-db-data:/var/lib/postgresql/data
+
+  rm-traefik:
+    image: traefik:v2.9
+    container_name: rm-traefik
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./infrastructure/docker/traefik/config/traefik.yml:/etc/traefik/traefik.yml
+      - ./infrastructure/docker/traefik/config/dynamic_conf.yml:/etc/traefik/dynamic_conf.yml
+      - rm-certificates:/letsencrypt
+    environment:
+      - DUCKDNS_TOKEN=${DUCKDNS_TOKEN}
+      - DOMAIN_NAME=${DOMAIN_NAME}
+    labels:
+      - "traefik.http.middlewares.traefik-https-redirect.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.sslheader.headers.customrequestheaders.X-Forwarded-Proto=https"
+      - "traefik.http.routers.traefik.middlewares=traefik-https-redirect"
+      - "traefik.http.routers.traefik-secure.tls=true"
+      - "traefik.http.routers.traefik-secure.tls.certresolver=duckdns"
+      - "traefik.http.routers.traefik-secure.tls.domains[0].main=${DOMAIN_NAME}"
+      - "traefik.http.routers.traefik-secure.tls.domains[0].sans=*.${DOMAIN_NAME}"
+      - "traefik.http.routers.traefik-secure.service=api@internal"
+    command:
+      - --api.dashboard=true
+      - --api.debug=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entryPoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.asDefault=true
+      - --providers.docker.endpoint=unix:///var/run/docker.sock
+      - --providers.docker.exposedByDefault=false
+      - --certificatesresolvers.duckdns.acme.email=mail@email.com
+      - --certificatesresolvers.duckdns.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.duckdns.acme.caServer=https://acme-staging-v02.api.letsencrypt.org/directory #Staging to avoid rate limiting, comment out for production
+      - --certificatesresolvers.duckdns.acme.dnschallenge.disablepropagationcheck=true
+      - --certificatesresolvers.duckdns.acme.dnschallenge.provider=duckdns
+      - --certificatesresolvers.duckdns.acme.dnschallenge.delaybeforecheck=120
+      - --certificatesresolvers.duckdns.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53
+    networks:
+      - rm-network
+
+networks:
+  rm-network:
+    name: rm-network
+
+volumes:
+  rm-db-data:
+    name: rm-db-data
+  rm-certificates:
+    name: rm-certificates

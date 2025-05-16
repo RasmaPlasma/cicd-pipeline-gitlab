@@ -1,0 +1,85 @@
+---
+- name: Setup Docker environment
+  hosts: azure_vms
+  become: true
+  vars:
+    # Changed from environment lookups to regular variables
+    domain_name: "{{ domain_name }}"
+    duckdns_token: "{{ duckdns_token }}"
+    registry_url: "{{ registry_url }}"
+    registry_username: "{{ registry_username }}"
+    registry_password: "{{ registry_password }}"
+    project_path: "{{ project_path }}"
+    image_tag: "{{ image_tag | default('latest') }}"
+  
+  roles:
+    - docker
+
+  tasks:
+    # DuckDNS setup tasks
+    - name: Create DuckDNS update script
+      copy:
+        content: |
+          #!/bin/bash
+          curl "https://www.duckdns.org/update?domains={{ domain_name }}&token={{ duckdns_token }}"
+        dest: /home/azureuser/duckdns-update.sh
+        owner: azureuser
+        group: azureuser
+        mode: '0755'
+    
+    - name: Run DuckDNS update script only if IP has changed
+      shell: /home/azureuser/duckdns-update.sh
+      register: duckdns_result
+      changed_when: "'OK' not in duckdns_result.stdout"
+      
+    - name: Set up DuckDNS cron job
+      cron:
+        name: "Update DuckDNS IP address"
+        minute: "*/5"
+        user: azureuser
+        job: "/home/azureuser/duckdns-update.sh >/dev/null 2>&1"
+        
+    # Project deployment tasks
+    - name: Create project directory
+      file:
+        path: /home/azureuser/infra3-project
+        state: directory
+        mode: '0755'
+        owner: azureuser
+        group: azureuser
+      
+    - name: Copy docker-compose.yml
+      template:
+        src: ../docker-compose.yml
+        dest: /home/azureuser/infra3-project/docker-compose.yml
+        owner: azureuser
+        group: azureuser
+        mode: '0644'
+      
+    - name: Create .env file
+      template:
+        src: templates/.env.j2
+        dest: /home/azureuser/infra3-project/.env
+        owner: azureuser
+        group: azureuser
+        mode: '0644'
+
+    - name: Login to GitLab container registry
+      become_user: azureuser
+      command: docker login -u {{ registry_username }} -p {{ registry_password }} {{ registry_url }}
+      args:
+        creates: /home/azureuser/.docker/config.json
+      no_log: true
+      
+    - name: Deploy application using docker-compose
+      become_user: azureuser
+      command: docker-compose -f /home/azureuser/infra3-project/docker-compose.yml up -d
+      args:
+        chdir: /home/azureuser/infra3-project
+
+    - name: Check if application is running
+      uri:
+        url: "https://{{ domain_name }}"
+        status_code: 200
+      retries: 5
+      delay: 10

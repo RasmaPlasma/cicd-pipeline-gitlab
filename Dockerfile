@@ -1,15 +1,14 @@
-FROM maven:3-jdk-8-alpine as builder
+# Build stage
+FROM gradle:7.6-jdk17 AS build
+WORKDIR /app
+COPY build.gradle settings.gradle ./
+COPY src ./src
+RUN gradle bootJar --no-daemon
 
-WORKDIR /usr/src/app
-
-COPY . /usr/src/app
-RUN mvn package
-
-FROM openjdk:8-jre-alpine
-
-COPY --from=builder /usr/src/app/target/*.jar /app.jar
-
+# Run stage - minimal image with no shell or Linux commands
+FROM gcr.io/distroless/java17:nonroot
+WORKDIR /app
+COPY --from=build /app/build/libs/*.jar /app/app.jar
 EXPOSE 8080
-
-ENTRYPOINT ["java"]
-CMD ["-jar", "/app.jar"]
+USER nonroot
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
