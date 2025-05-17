@@ -2,7 +2,7 @@ stages:
   - validate
   - package
   - deploy
-  - cleanup   # Added stage for destroy job
+  - cleanup
 
 workflow:
   rules:
@@ -36,16 +36,14 @@ variables:
     ARM_TENANT_ID: $ARM_TENANT_ID
     ARM_SUBSCRIPTION_ID: $ARM_SUBSCRIPTION_ID
 
-# Build and push Docker image with Buildah
+# Build and push Docker image
 package:
   stage: package
   image: docker:20.10
   services:
     - docker:20.10-dind
   variables:
-    # Enable BuildKit for better build caching
     DOCKER_BUILDKIT: "1"
-    # Docker TLS settings for secure communication
     DOCKER_TLS_CERTDIR: "/certs"
     DOCKER_HOST: "tcp://docker:2376"
     DOCKER_TLS_VERIFY: "1"
@@ -55,117 +53,25 @@ package:
     paths:
       - .gradle/
   before_script:
-    # Log in to GitLab container registry
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin $REGISTRY_URL
-    
-    # Pull both the final image and build-stage cache
-    - docker pull $REGISTRY_URL/$PROJECT_PATH/backend:latest || echo "No final cache image found"
-    - docker pull $REGISTRY_URL/$PROJECT_PATH/backend:build-cache || echo "No build cache image found"
+    - chmod +x .gitlab/ci/docker-build-publish.sh
   script:
-    # 1. Build and cache the build stage only
-    - >
-      docker build 
-      --target build
-      --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:build-cache
-      --tag $REGISTRY_URL/$PROJECT_PATH/backend:build-cache
-      --file Dockerfile .
-      
-    # 2. Build the final image using both caches
-    - >
-      docker build 
-      --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:build-cache
-      --cache-from $REGISTRY_URL/$PROJECT_PATH/backend:latest
-      --tag $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
-      --tag $REGISTRY_URL/$PROJECT_PATH/backend:latest
-      --file Dockerfile .
-    
-    # 3. Push all tags - both final images and build cache
-    - docker push $REGISTRY_URL/$PROJECT_PATH/backend:$CI_COMMIT_SHORT_SHA
-    - docker push $REGISTRY_URL/$PROJECT_PATH/backend:latest
-    - docker push $REGISTRY_URL/$PROJECT_PATH/backend:build-cache
+    - .gitlab/ci/docker-build-publish.sh
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"
       when: always
-    - when: manual  # Allow manual runs on other branches
+    - when: manual
 
-
-# Override the default plan job to capture output
+# OpenTofu plan override
 plan:
   stage: validate
-  variables:
-    GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
-    # TF_VAR variables for OpenTofu variables
-    TF_VAR_domain_name: $DOMAIN_NAME
-    TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
-    TF_VAR_duckdns_token: $DUCKDNS_TOKEN
-    TF_VAR_ssh_public_key: $SSH_PUBLIC_KEY
-    TF_VAR_arm_client_id: $ARM_CLIENT_ID
-    TF_VAR_arm_subscription_id: $ARM_SUBSCRIPTION_ID
-    TF_VAR_arm_tenant_id: $ARM_TENANT_ID
-  after_script:
-    - cd ${GITLAB_TOFU_ROOT_DIR}
-    - export VM_IP_ADDRESS=$(gitlab-tofu output -json | jq -r '.public_ip_address.value' 2>/dev/null || echo "")
-    - echo "VM_IP_ADDRESS=${VM_IP_ADDRESS}" > ../vm_ip.env
-  artifacts:
-    reports:
-      dotenv: infrastructure/vm_ip.env
-
-# Deploy to Azure VM with Ansible
-deploy:
-  stage: deploy
-  image: python:3.9-alpine
-  needs:
-    - apply
-  variables:
-    ANSIBLE_HOST_KEY_CHECKING: "False"  # Disable Ansible host key checking
-  before_script: |
-    # Load VM IP directly from text file
-    export VM_IP_ADDRESS=$(cat infrastructure/vm_ip.txt)
-    echo "Loaded VM IP: $VM_IP_ADDRESS"
-    
-    # Install packages
-    apk add --no-cache openssh-client ansible curl
-    
-    # Setup SSH with host key checking disabled
-    mkdir -p ~/.ssh
-    echo "$SSH_PRIVATE_KEY" > /tmp/rm-infra3-ssh-key
-    chmod 600 /tmp/rm-infra3-ssh-key
-    
-    # Create SSH config to disable strict host checking
-    echo "Host *
-      StrictHostKeyChecking no
-      UserKnownHostsFile=/dev/null" > ~/.ssh/config
-    chmod 600 ~/.ssh/config
-    
-    eval $(ssh-agent -s)
-    ssh-add /tmp/rm-infra3-ssh-key
-  script: |
-    cd infrastructure/ansible
-    echo "[azure_vms]" > inventory.ini
-    echo "rm-vm ansible_host=$VM_IP_ADDRESS ansible_user=azureuser ansible_ssh_private_key_file=/tmp/rm-infra3-ssh-key" >> inventory.ini
-    ansible-playbook -i inventory.ini playbook.yml -e "domain_name=$DOMAIN_NAME duckdns_token=$DUCKDNS_TOKEN registry_url=$REGISTRY_URL registry_username=$CI_REGISTRY_USER registry_password=$CI_REGISTRY_PASSWORD project_path=$PROJECT_PATH image_tag=$CI_COMMIT_SHORT_SHA db_username=$DB_USERNAME db_password=$DB_PASSWORD admin_username=$ADMIN_USERNAME admin_password=$ADMIN_PASSWORD" || exit 1
-    sleep 30
-    curl -k https://$DOMAIN_NAME || true
-  environment:
-    name: production
-    url: https://$DOMAIN_NAME
-
-apply:
   before_script:
     - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
     - apk add --no-cache jq
-  script: |
-    gitlab-tofu apply -auto-approve
-    cd ${GITLAB_TOFU_ROOT_DIR}
-    
-    # Extract IP address only (using grep to filter just the IP)
-    export VM_IP_ADDRESS=$(gitlab-tofu output public_ip_address 2>/dev/null | grep -oE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' | tr -d '"')
-    
-    echo "Extracted clean IP: $VM_IP_ADDRESS"
-    echo "$VM_IP_ADDRESS" > ../vm_ip.txt
+    - chmod +x .gitlab/ci/extract-vm-ip.sh
+  after_script:
+    - .gitlab/ci/extract-vm-ip.sh
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
-    # TF_VAR variables for OpenTofu variables 
     TF_VAR_domain_name: $DOMAIN_NAME
     TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
     TF_VAR_duckdns_token: $DUCKDNS_TOKEN
@@ -177,16 +83,56 @@ apply:
     paths:
       - infrastructure/vm_ip.txt
 
+# OpenTofu apply override
+apply:
+  before_script:
+    - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
+    - apk add --no-cache jq
+    - chmod +x .gitlab/ci/extract-vm-ip.sh
+  script:
+    - gitlab-tofu apply -auto-approve
+    - .gitlab/ci/extract-vm-ip.sh
+  variables:
+    GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
+    TF_VAR_domain_name: $DOMAIN_NAME
+    TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
+    TF_VAR_duckdns_token: $DUCKDNS_TOKEN
+    TF_VAR_ssh_public_key: $SSH_PUBLIC_KEY
+    TF_VAR_arm_client_id: $ARM_CLIENT_ID
+    TF_VAR_arm_subscription_id: $ARM_SUBSCRIPTION_ID
+    TF_VAR_arm_tenant_id: $ARM_TENANT_ID
+  artifacts:
+    paths:
+      - infrastructure/vm_ip.txt
+
+# Deploy to Azure VM with Ansible
+deploy:
+  stage: deploy
+  image: python:3.9-alpine
+  needs:
+    - apply
+  variables:
+    ANSIBLE_HOST_KEY_CHECKING: "False"
+  before_script:
+    - chmod +x .gitlab/ci/setup-ansible.sh
+    - chmod +x .gitlab/ci/run-ansible.sh
+    - .gitlab/ci/setup-ansible.sh
+  script:
+    - cd infrastructure/ansible
+    - export VM_IP_ADDRESS=$(cat ../../infrastructure/vm_ip.txt)
+    - ../../.gitlab/ci/run-ansible.sh
+  environment:
+    name: production
+    url: https://$DOMAIN_NAME
+
 validate:
   before_script:
     - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
-    # Add initialization step
     - gitlab-tofu init
   script:
     - gitlab-tofu validate
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
-    # TF_VAR variables for OpenTofu variables 
     TF_VAR_domain_name: $DOMAIN_NAME
     TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
     TF_VAR_duckdns_token: $DUCKDNS_TOKEN
@@ -202,7 +148,6 @@ destroy:
     - gitlab-tofu destroy -auto-approve
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
-    # Add all required TF_VAR variables
     TF_VAR_domain_name: $DOMAIN_NAME
     TF_VAR_domain_name_prefix: $DOMAIN_NAME_PREFIX
     TF_VAR_duckdns_token: $DUCKDNS_TOKEN
