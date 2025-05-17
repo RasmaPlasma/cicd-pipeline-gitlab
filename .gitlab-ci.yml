@@ -53,23 +53,24 @@ package:
     paths:
       - .gradle/
   before_script:
-    - echo "Debugging file structure:"
-    - ls -la
-    - ls -la .gitlab || echo ".gitlab not found"
-    - ls -la .gitlab/ci || echo ".gitlab/ci not found" 
-    - echo "Script content:"
-    - cat .gitlab/ci/docker-build-publish.sh || echo "File not found"
-    - echo "Making script executable:"
-    - chmod +x .gitlab/ci/docker-build-publish.sh || echo "chmod failed"
+    # Debug information
     - pwd
+    - ls -la
+    - mkdir -p .gitlab/ci || echo "Directory already exists"
+    - cp -v /builds/$CI_PROJECT_PATH/.gitlab/ci/docker-build-publish.sh .gitlab/ci/ || echo "Copy failed"
+    # Display and prepare the script
+    - cat .gitlab/ci/docker-build-publish.sh || echo "Script not found"
+    - chmod +x .gitlab/ci/docker-build-publish.sh
+    # Ensure script has correct content
+    - echo '#!/bin/bash' > docker-build-publish.sh
+    - cat .gitlab/ci/docker-build-publish.sh >> docker-build-publish.sh
+    - chmod +x docker-build-publish.sh
   script:
-    - echo "Current directory: $(pwd)"
-    - echo "Running script from absolute path:"
-    - /builds/$CI_PROJECT_PATH/.gitlab/ci/docker-build-publish.sh || echo "Failed with absolute path"
-    - echo "Running with relative path:"
-    - ./gitlab/ci/docker-build-publish.sh || echo "Failed with relative path ./"
-    - echo "Running with direct path:"
-    - .gitlab/ci/docker-build-publish.sh || echo "Failed with direct path"
+    - pwd
+    - ls -la
+    - ls -la .gitlab/
+    - echo "Running build script"
+    - /bin/bash ./docker-build-publish.sh
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"
       when: always
