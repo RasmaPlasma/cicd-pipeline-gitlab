@@ -1,7 +1,7 @@
 # Infra3 Project
 
 ## Overview
-The Infra3 Project is a Spring Boot application that demonstrates the use of Spring MVC, JPA, and Spring Security. It provides a simple web interface for managing products and users, with features for creating, editing, viewing, and listing these entities. The application uses PostgreSQL for production and is deployed using a comprehensive GitLab CI/CD pipeline to an Azure infrastructure.
+The Infra3 Project is a Spring Boot application that demonstrates the use of Spring MVC, JPA, and Spring Security. It provides a simple web interface for managing products, with features for creating, editing, viewing, and listing these entities. The application uses PostgreSQL for production and is deployed using a comprehensive GitLab CI/CD pipeline to an Azure infrastructure.
 
 ## Table of Contents
 - [Architecture](#architecture)
