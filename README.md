@@ -34,7 +34,7 @@ The deployment architecture consists of:
 
 ## Technology Stack
 - **Backend**: Java 17, Spring Boot 2.7.5
-- **Database**: PostgreSQL 17.2 (production), H2 (testing)
+- **Database**: PostgreSQL 17.2 (production)
 - **Frontend**: Thymeleaf, HTML, CSS, JavaScript
 - **Build Tool**: Gradle 7.6
 - **Infrastructure as Code**: OpenTofu (TF) 1.9.1
@@ -63,7 +63,7 @@ The deployment architecture consists of:
    ./gradlew build
    ```
 
-3. Run locally with in-memory H2 database:
+3. Run locally:
    ```
    ./gradlew bootRun
    ```
@@ -71,6 +71,7 @@ The deployment architecture consists of:
 4. Access the application at http://localhost:8080
 
 ### Running with Docker Compose
+Make a .env file in the root directory. Example: `infrastructure/ansible/templates/.env.j2`
 ```bash
 # Build the image
 docker build -t infra3-project/backend:local .
