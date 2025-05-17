@@ -3,8 +3,10 @@ set -e
 
 echo "=== Setting up Ansible environment ==="
 
-# Load VM IP from file
-export VM_IP_ADDRESS=$(cat infrastructure/vm_ip.txt)
+PROJECT_ROOT=${PROJECT_ROOT:-$CI_PROJECT_DIR}
+
+# Load VM IP from file using absolute path
+export VM_IP_ADDRESS=$(cat $PROJECT_ROOT/infrastructure/vm_ip.txt)
 echo "Loaded VM IP: $VM_IP_ADDRESS"
 
 # Install required packages

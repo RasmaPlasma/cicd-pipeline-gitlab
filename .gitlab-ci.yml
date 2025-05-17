@@ -53,9 +53,23 @@ package:
     paths:
       - .gradle/
   before_script:
-    - chmod +x .gitlab/ci/docker-build-publish.sh
+    - echo "Debugging file structure:"
+    - ls -la
+    - ls -la .gitlab || echo ".gitlab not found"
+    - ls -la .gitlab/ci || echo ".gitlab/ci not found" 
+    - echo "Script content:"
+    - cat .gitlab/ci/docker-build-publish.sh || echo "File not found"
+    - echo "Making script executable:"
+    - chmod +x .gitlab/ci/docker-build-publish.sh || echo "chmod failed"
+    - pwd
   script:
-    - .gitlab/ci/docker-build-publish.sh
+    - echo "Current directory: $(pwd)"
+    - echo "Running script from absolute path:"
+    - /builds/$CI_PROJECT_PATH/.gitlab/ci/docker-build-publish.sh || echo "Failed with absolute path"
+    - echo "Running with relative path:"
+    - ./gitlab/ci/docker-build-publish.sh || echo "Failed with relative path ./"
+    - echo "Running with direct path:"
+    - .gitlab/ci/docker-build-publish.sh || echo "Failed with direct path"
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"
       when: always
@@ -68,8 +82,9 @@ plan:
     - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
     - apk add --no-cache jq
     - chmod +x .gitlab/ci/extract-vm-ip.sh
-  after_script:
-    - .gitlab/ci/extract-vm-ip.sh
+  script:
+    - gitlab-tofu plan $args
+    - .gitlab/ci/extract-vm-ip.sh  # Execute here instead of in after_script
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
     TF_VAR_domain_name: $DOMAIN_NAME
@@ -113,14 +128,16 @@ deploy:
     - apply
   variables:
     ANSIBLE_HOST_KEY_CHECKING: "False"
+    PROJECT_ROOT: $CI_PROJECT_DIR  # Store project root path
   before_script:
     - chmod +x .gitlab/ci/setup-ansible.sh
     - chmod +x .gitlab/ci/run-ansible.sh
+    - export PROJECT_ROOT=$CI_PROJECT_DIR  # Make available to scripts
     - .gitlab/ci/setup-ansible.sh
   script:
     - cd infrastructure/ansible
-    - export VM_IP_ADDRESS=$(cat ../../infrastructure/vm_ip.txt)
-    - ../../.gitlab/ci/run-ansible.sh
+    - export VM_IP_ADDRESS=$(cat $PROJECT_ROOT/infrastructure/vm_ip.txt)
+    - $PROJECT_ROOT/.gitlab/ci/run-ansible.sh
   environment:
     name: production
     url: https://$DOMAIN_NAME
