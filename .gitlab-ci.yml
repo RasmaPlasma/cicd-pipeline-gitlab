@@ -53,24 +53,13 @@ package:
     paths:
       - .gradle/
   before_script:
-    # Debug information
-    - pwd
-    - ls -la
-    - mkdir -p .gitlab/ci || echo "Directory already exists"
-    - cp -v /builds/$CI_PROJECT_PATH/.gitlab/ci/docker-build-publish.sh .gitlab/ci/ || echo "Copy failed"
+    - apk add --no-cache bash
     # Display and prepare the script
     - cat .gitlab/ci/docker-build-publish.sh || echo "Script not found"
     - chmod +x .gitlab/ci/docker-build-publish.sh
-    # Ensure script has correct content
-    - echo '#!/bin/bash' > docker-build-publish.sh
-    - cat .gitlab/ci/docker-build-publish.sh >> docker-build-publish.sh
-    - chmod +x docker-build-publish.sh
   script:
-    - pwd
-    - ls -la
-    - ls -la .gitlab/
     - echo "Running build script"
-    - /bin/bash ./docker-build-publish.sh
+    - /bin/bash .gitlab/ci/docker-build-publish.sh
   rules:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"
       when: always
@@ -82,10 +71,11 @@ plan:
   before_script:
     - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
     - apk add --no-cache jq
+    - apk add --no-cache bash
     - chmod +x .gitlab/ci/extract-vm-ip.sh
   script:
     - gitlab-tofu plan $args
-    - .gitlab/ci/extract-vm-ip.sh  # Execute here instead of in after_script
+    - /bin/bash .gitlab/ci/extract-vm-ip.sh  
   variables:
     GITLAB_TOFU_ROOT_DIR: infrastructure/opentofu
     TF_VAR_domain_name: $DOMAIN_NAME
@@ -104,6 +94,7 @@ apply:
   before_script:
     - test -f ".gitlab/ci/setup-id-tokens.sh" && . .gitlab/ci/setup-id-tokens.sh
     - apk add --no-cache jq
+    - apk add --no-cache bash
     - chmod +x .gitlab/ci/extract-vm-ip.sh
   script:
     - gitlab-tofu apply -auto-approve
@@ -131,6 +122,7 @@ deploy:
     ANSIBLE_HOST_KEY_CHECKING: "False"
     PROJECT_ROOT: $CI_PROJECT_DIR  # Store project root path
   before_script:
+    - apk add --no-cache bash
     - chmod +x .gitlab/ci/setup-ansible.sh
     - chmod +x .gitlab/ci/run-ansible.sh
     - export PROJECT_ROOT=$CI_PROJECT_DIR  # Make available to scripts
